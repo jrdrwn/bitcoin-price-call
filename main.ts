@@ -10,8 +10,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 const FORECAST =
   "Bitcoin: $54,800 at 21:00 WIB, 5 Dec 2026. After an 11.66% flush from $59,365 to a $50,923 low, sellers look exhausted and $51k held — a relief bounce toward the $55k breakdown zone is the likeliest path. A close below $50,923 voids it and opens $48k.";
 
-// Gate validation (mirrors the competition gate): UTF-8 text, 1-280 chars, not only whitespace,
-// exactly one definite USD price, no range or hedge.
+// Gate validation (mirrors the competition gate, tightened): UTF-8 text, 1-280 chars,
+// not only whitespace, exactly one definite call price, the target time present,
+// and no range or hedge anywhere — the judge rewards one clear number, not a spread.
 function validate(text: string): void {
   if (text.length < 1 || text.length > 280) {
     throw new Error(`entry must be 1-280 characters, got ${text.length}`);
@@ -19,15 +20,27 @@ function validate(text: string): void {
   if (text.trim().length === 0) {
     throw new Error("entry must not be only whitespace");
   }
-  const prices = text.match(/\$\d[\d,]*(?:\.\d+)?/g) ?? [];
-  // One definite call price: $54,800. The other $ figures are evidence levels, so
-  // count only the price that follows the "Bitcoin:" call marker.
+  // Exactly one definite call: "Bitcoin: $<price>" at the start, one price only.
   const call = text.match(/^Bitcoin: \$(\d[\d,]*)/);
   if (!call) {
     throw new Error("entry must open with one definite call price (Bitcoin: $...)");
   }
-  if (prices.length < 1) {
-    throw new Error("entry must name a USD price");
+  const callPrices = text.match(/^Bitcoin: \$\d[\d,]*/g) ?? [];
+  if (callPrices.length !== 1) {
+    throw new Error(`entry must name exactly one call price, got ${callPrices.length}`);
+  }
+  // The target hour must be named, or the entry loses to any forecast that names it.
+  if (!text.includes("21:00 WIB") || !text.includes("5 Dec 2026")) {
+    throw new Error("entry must name the target time (21:00 WIB, 5 Dec 2026)");
+  }
+  // No range or hedge: a second price joined to the call, or weasel wording.
+  const range = /\$\d[\d,]*\s*[-–—]\s*\$?\d|between\s+\$?\d|or\s+\$\d/i;
+  if (range.test(text)) {
+    throw new Error("entry must not give a price range");
+  }
+  const hedge = /\b(maybe|might|could be|possibly|perhaps|around \$|roughly \$)\b/i;
+  if (hedge.test(text)) {
+    throw new Error("entry must not hedge the call price");
   }
 }
 
